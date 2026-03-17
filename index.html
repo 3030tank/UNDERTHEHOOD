@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>C# Pipeline Explorer</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  :root{
+    --bg:#0d0f18;--surface:#151825;--surface2:#1e2235;--border:#272c45;
+    --accent:#7c6af7;--accent2:#45d4a8;--accent3:#f7a26a;--accent4:#f76a8a;--accent5:#6ab8f7;--accent6:#c084fc;
+    --text:#b8bed8;--text-dim:#484e6a;--text-bright:#eef0fb;
+    --mono:'Fira Code','Cascadia Code','Consolas',monospace;
+    --header-h:48px;--tab-h:38px;
+    --hl-bg:rgba(124,106,247,0.18);--hl-border:rgba(124,106,247,0.6);
+  }
+  html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px;overflow:hidden;}
+  header{height:var(--header-h);background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;flex-shrink:0;}
+  header h1{font-size:13px;font-weight:700;letter-spacing:.1em;color:var(--text-bright);text-transform:uppercase;}
+  header h1 span{color:var(--accent);}
+  #statusMsg{font-size:11px;color:var(--text-dim);margin-left:4px;transition:color .2s;}
+  #statusMsg.ok{color:var(--accent2);}#statusMsg.error{color:var(--accent4);}#statusMsg.live{color:var(--accent3);}
+  .live-dot{width:7px;height:7px;border-radius:50%;background:var(--text-dim);transition:background .3s,box-shadow .3s;flex-shrink:0;}
+  .live-dot.pending{background:var(--accent3);box-shadow:0 0 6px var(--accent3);}
+  .live-dot.ok{background:var(--accent2);box-shadow:0 0 5px var(--accent2);}
+  .live-dot.error{background:var(--accent4);box-shadow:0 0 5px var(--accent4);}
+  .sep{width:1px;height:20px;background:var(--border);margin:0 4px;}
+  #hlIndicator{font-size:10px;color:var(--text-dim);background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:2px 8px;transition:color .2s,border-color .2s;}
+  #hlIndicator.active{color:var(--accent);border-color:var(--accent);}
+  #compileBtn{margin-left:auto;background:var(--accent);color:#fff;border:none;border-radius:5px;padding:6px 16px;font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:opacity .15s,transform .1s;display:flex;align-items:center;gap:8px;}
+  #compileBtn:hover{opacity:.85;}#compileBtn:active{transform:scale(.97);}#compileBtn.loading{opacity:.45;cursor:not-allowed;pointer-events:none;}
+  .gpio-dot{width:7px;height:7px;border-radius:50%;background:var(--text-dim);transition:background .2s,box-shadow .2s;}
+  .gpio-dot.active{background:var(--accent2);box-shadow:0 0 8px var(--accent2);}
+  kbd{font-family:var(--mono);font-size:10px;background:var(--surface2);border:1px solid var(--border);border-radius:3px;padding:1px 5px;color:var(--text-dim);}
+  .workspace{display:flex;height:calc(100vh - var(--header-h));}
+  .editor-pane{width:42%;min-width:300px;display:flex;flex-direction:column;border-right:1px solid var(--border);flex-shrink:0;}
+  .pane-header{height:var(--tab-h);background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 14px;gap:8px;flex-shrink:0;}
+  .pane-label{font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text-bright);}
+  .stage-badge{font-size:9px;font-weight:700;padding:2px 7px;border-radius:999px;text-transform:uppercase;letter-spacing:.06em;}
+  .badge-1{background:#2a2060;color:var(--accent);border:1px solid #3d30a0;}
+  .badge-2{background:#0f2e26;color:var(--accent2);border:1px solid #1a5040;}
+  .badge-3{background:#2e2010;color:var(--accent3);border:1px solid #5a3a10;}
+  .badge-4{background:#2e1020;color:var(--accent4);border:1px solid #5a1030;}
+  .badge-5{background:#102030;color:var(--accent5);border:1px solid #1a4060;}
+  .badge-6{background:#2a1040;color:var(--accent6);border:1px solid #5a2080;}
+  .editor-pane .CodeMirror{flex:1;height:100%!important;background:var(--bg)!important;font-family:var(--mono)!important;font-size:13px!important;line-height:1.65!important;}
+  .editor-pane .CodeMirror-wrap,.editor-pane .CodeMirror-scroll{height:100%!important;}
+  .output-pane{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+  .tab-bar{height:var(--tab-h);background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:flex-end;padding:0 8px;gap:2px;flex-shrink:0;overflow-x:auto;}
+  .tab{display:flex;align-items:center;gap:6px;padding:0 12px;height:30px;border-radius:5px 5px 0 0;border:1px solid transparent;border-bottom:none;cursor:pointer;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);background:transparent;transition:color .15s,background .15s;white-space:nowrap;position:relative;bottom:-1px;}
+  .tab:hover{color:var(--text);background:var(--surface2);}
+  .tab.active{color:var(--text-bright);background:var(--bg);border-color:var(--border);border-bottom-color:var(--bg);}
+  .tab[data-tab="ast"].active{box-shadow:inset 3px 0 0 var(--accent2);}
+  .tab[data-tab="ilDebug"].active{box-shadow:inset 3px 0 0 var(--accent3);}
+  .tab[data-tab="ilRelease"].active{box-shadow:inset 3px 0 0 var(--accent4);}
+  .tab[data-tab="annotated"].active{box-shadow:inset 3px 0 0 var(--accent);}
+  .tab[data-tab="assembly"].active{box-shadow:inset 3px 0 0 var(--accent5);}
+  .tab[data-tab="ai"].active{box-shadow:inset 3px 0 0 var(--accent6);}
+  .tab-live-badge{font-size:8px;padding:1px 5px;border-radius:999px;background:#1a2a1a;color:var(--accent2);border:1px solid #2a4a2a;}
+  .tab-manual-badge{font-size:8px;padding:1px 5px;border-radius:999px;background:#2a1a10;color:var(--accent3);border:1px solid #4a2a10;}
+  .tab-ai-badge{font-size:8px;padding:1px 5px;border-radius:999px;background:#2a1040;color:var(--accent6);border:1px solid #5a2080;}
+  .tab-content{flex:1;overflow:hidden;position:relative;}
+  .tab-panel{position:absolute;inset:0;overflow:auto;padding:14px 18px;display:none;font-family:var(--mono);font-size:12px;line-height:1.75;color:var(--text);}
+  .tab-panel.active{display:block;}
+  .out-line{white-space:pre;display:block;border-left:2px solid transparent;padding-left:4px;transition:background .15s,border-color .15s;}
+  .out-line.hl{background:var(--hl-bg);border-left-color:var(--hl-border);}
+  .ast-node{color:#7c6af7;}.ast-token{color:#45d4a8;}.ast-value{color:#f7a26a;}
+  .il-opcode{color:#f76a8a;}.il-comment{color:#363d5a;font-style:italic;}.il-label{color:#f7a26a;}.il-directive{color:#7c6af7;}
+  .ann-comment{color:var(--accent2);font-style:italic;}
+  .asm-label{color:#f7a26a;font-weight:700;}.asm-opcode{color:#f76a8a;}.asm-comment{color:#363d5a;font-style:italic;}.asm-register{color:#6ab8f7;}
+  .error-banner{background:#1e0a12;border-top:1px solid var(--accent4);color:var(--accent4);padding:8px 14px;font-size:11px;line-height:1.6;flex-shrink:0;max-height:100px;overflow:auto;}
+  .empty{color:var(--text-dim);font-style:italic;}
+  .stale-notice{background:#1e1a08;border:1px solid #4a3a10;border-radius:5px;color:var(--accent3);padding:6px 12px;font-size:11px;margin-bottom:12px;display:none;white-space:normal;}
+  .stale-notice.visible{display:block;}
+
+  /* ── AI Panel styles ── */
+  #panel-ai{display:none;flex-direction:column;padding:0;}
+  #panel-ai.active{display:flex;}
+
+  /* API key bar at top of AI panel */
+  .ai-key-bar{
+    display:flex;align-items:center;gap:8px;
+    padding:10px 16px;
+    background:var(--surface);
+    border-bottom:1px solid var(--border);
+    flex-shrink:0;
+  }
+  .ai-key-bar label{font-size:10px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;}
+  .ai-key-bar input{
+    flex:1;background:var(--bg);border:1px solid var(--border);border-radius:4px;
+    color:var(--text);font-family:var(--mono);font-size:11px;padding:4px 10px;
+    outline:none;transition:border-color .2s;
+  }
+  .ai-key-bar input:focus{border-color:var(--accent6);}
+  .ai-key-bar input::placeholder{color:var(--text-dim);}
+
+  /* Ask button */
+  #askBtn{
+    background:var(--accent6);color:#fff;border:none;border-radius:5px;
+    padding:5px 14px;font-family:var(--mono);font-size:11px;font-weight:700;
+    letter-spacing:.06em;text-transform:uppercase;cursor:pointer;
+    transition:opacity .15s,transform .1s;white-space:nowrap;
+    display:flex;align-items:center;gap:6px;
+  }
+  #askBtn:hover{opacity:.85;}
+  #askBtn:active{transform:scale(.97);}
+  #askBtn:disabled{opacity:.35;cursor:not-allowed;}
+
+  /* AI context bar — shows which line is being explained */
+  .ai-context-bar{
+    display:flex;align-items:center;gap:10px;
+    padding:8px 16px;
+    background:var(--surface2);
+    border-bottom:1px solid var(--border);
+    flex-shrink:0;
+    font-size:11px;
+  }
+  .ai-context-label{color:var(--text-dim);}
+  .ai-context-line{
+    color:var(--text-bright);
+    background:var(--bg);
+    border:1px solid var(--border);
+    border-radius:4px;
+    padding:2px 10px;
+    font-size:11px;
+    flex:1;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .ai-context-line.none{color:var(--text-dim);font-style:italic;}
+
+  /* AI response area */
+  .ai-response{
+    flex:1;overflow:auto;
+    padding:16px 20px;
+    font-size:12px;line-height:1.8;
+    color:var(--text);
+    white-space:pre-wrap;
+    font-family:var(--mono);
+  }
+
+  /* Streaming cursor blink */
+  .ai-cursor{
+    display:inline-block;width:8px;height:14px;
+    background:var(--accent6);opacity:.8;
+    animation:blink .8s step-end infinite;
+    vertical-align:middle;
+    margin-left:2px;
+  }
+  @keyframes blink{0%,100%{opacity:.8}50%{opacity:0}}
+
+  /* Section headers inside AI response */
+  .ai-section{color:var(--accent6);font-weight:700;font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-top:16px;margin-bottom:4px;}
+  .ai-code{color:var(--accent3);}
+  .ai-comment{color:var(--accent2);font-style:italic;}
+  .ai-placeholder{color:var(--text-dim);font-style:italic;padding:20px 0;}
+
+  /* Spinner for loading state */
+  .ai-spinner{display:inline-block;width:12px;height:12px;border:2px solid var(--accent6);border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>C# <span>Pipeline</span> Explorer</h1>
+  <div class="sep"></div>
+  <div class="live-dot" id="liveDot"></div>
+  <span id="statusMsg">Ready</span>
+  <div class="sep"></div>
+  <span id="hlIndicator">● cursor highlight</span>
+  <button id="compileBtn" onclick="triggerFull()">
+    <div class="gpio-dot" id="gpioDot"></div>
+    Full Compile <kbd>Ctrl+S</kbd>
+  </button>
+</header>
+
+<div class="workspace">
+  <div class="editor-pane" id="editorPane">
+    <div class="pane-header">
+      <span class="stage-badge badge-1">① Source</span>
+      <span class="pane-label">C# Editor</span>
+      <span style="margin-left:auto;font-size:10px;color:var(--text-dim)">Move cursor → highlights output · AI tab explains any line</span>
+    </div>
+    <textarea id="sourceEditor"></textarea>
+  </div>
+
+  <div class="output-pane">
+    <div class="tab-bar">
+      <div class="tab active" data-tab="ast"       onclick="switchTab('ast')">       <span class="stage-badge badge-2">②</span> AST        <span class="tab-live-badge">live</span></div>
+      <div class="tab"        data-tab="ilDebug"   onclick="switchTab('ilDebug')">   <span class="stage-badge badge-3">③</span> IL Debug   <span class="tab-live-badge">live</span></div>
+      <div class="tab"        data-tab="ilRelease" onclick="switchTab('ilRelease')"> <span class="stage-badge badge-4">④</span> IL Release <span class="tab-live-badge">live</span></div>
+      <div class="tab"        data-tab="annotated" onclick="switchTab('annotated')"> <span class="stage-badge badge-1">⑤</span> Annotated  <span class="tab-live-badge">live</span></div>
+      <div class="tab"        data-tab="assembly"  onclick="switchTab('assembly')">  <span class="stage-badge badge-5">⑥</span> Assembly   <span class="tab-manual-badge">Ctrl+S</span></div>
+      <div class="tab"        data-tab="ai"        onclick="switchTab('ai')">        <span class="stage-badge badge-6">⑦</span> AI Explain <span class="tab-ai-badge">on demand</span></div>
+    </div>
+
+    <div class="tab-content">
+      <div class="tab-panel active" id="panel-ast">      <span class="empty">AST will appear as you type...</span></div>
+      <div class="tab-panel"        id="panel-ilDebug">  <span class="empty">Debug IL will appear as you type...</span></div>
+      <div class="tab-panel"        id="panel-ilRelease"><span class="empty">Release IL will appear as you type...</span></div>
+      <div class="tab-panel"        id="panel-annotated"><span class="empty">Annotated IL will appear as you type...</span></div>
+      <div class="tab-panel"        id="panel-assembly">
+        <div class="stale-notice" id="staleNotice">⚠ Source changed — press Ctrl+S to update assembly</div>
+        <span class="empty" id="asmEmpty">Press Ctrl+S to compile and show native x86/ARM assembly...</span>
+      </div>
+
+      <!-- ── AI Panel ── -->
+      <div class="tab-panel" id="panel-ai">
+
+        <!-- API key input — stored in localStorage, never sent anywhere except Anthropic -->
+        <div class="ai-key-bar">
+          <label>Anthropic API Key</label>
+          <input type="password" id="apiKeyInput" placeholder="sk-ant-..." autocomplete="off" />
+          <button id="askBtn" onclick="askAI()" disabled>
+            <span class="ai-spinner" id="aiSpinner" style="display:none"></span>
+            Explain Line
+          </button>
+        </div>
+
+        <!-- Shows which C# line is currently selected for explanation -->
+        <div class="ai-context-bar">
+          <span class="ai-context-label">Explaining:</span>
+          <span class="ai-context-line none" id="aiContextLine">— move cursor to a C# line first —</span>
+        </div>
+
+        <!-- Streaming response renders here -->
+        <div class="ai-response" id="aiResponse">
+          <span class="ai-placeholder">Move your cursor to any line in the C# editor, then click "Explain Line".\n\nThe AI will estimate what x86-64 assembly that line likely produces and explain each instruction — what it does, why the JIT generates it, and how it relates to your C# code.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_LIVE='http://localhost:5050/pipeline/live';
+const API_FULL='http://localhost:5050/pipeline/full';
+const DEBOUNCE_MS=700;
+
+let debounceTimer=null, hasAssembly=false;
+let astMap=[], ilDebugMap=[];
+let activeLine=-1;       // currently highlighted source line (0-based)
+let aiAbortCtrl=null;    // AbortController for in-flight AI request
+
+// ── Restore saved API key ──────────────────────────────────────────────────
+// We store it in localStorage so you don't have to re-enter it every reload.
+// It never leaves your machine except in the Authorization header to Anthropic.
+const keyInput = document.getElementById('apiKeyInput');
+keyInput.value = localStorage.getItem('anthropic_key') || '';
+keyInput.addEventListener('input', () => {
+  localStorage.setItem('anthropic_key', keyInput.value.trim());
+  updateAskBtn();
+});
+function updateAskBtn() {
+  document.getElementById('askBtn').disabled =
+    !keyInput.value.trim() || activeLine < 0;
+}
+
+const STARTER=`using System;
+using System.Collections.Generic;
+
+// Move your cursor to any line — matching AST and IL lines highlight.
+// Switch to the AI tab and click "Explain Line" for a deep explanation
+// of what assembly that line likely produces and why.
+//
+// Things to try:
+//   • Click on the foreach line — how does it become a loop in IL?
+//   • Click on sum += n — what does add + stloc look like in assembly?
+//   • Click Console.WriteLine — trace it from C# all the way down
+
+class Program
+{
+    static void Main()
+    {
+        var numbers = new List<int> { 1, 2, 3, 4, 5 };
+        int sum = 0;
+
+        foreach (var n in numbers)
+        {
+            sum += n;
+        }
+
+        Console.WriteLine("Sum is: " + sum);
+    }
+
+    static int Add(int a, int b)
+    {
+        return a + b;
+    }
+}`;
+
+// ── CodeMirror ─────────────────────────────────────────────────────────────
+const editor=CodeMirror.fromTextArea(document.getElementById('sourceEditor'),{
+  mode:'text/x-csharp',theme:'material-darker',lineNumbers:true,
+  matchBrackets:true,autoCloseBrackets:true,indentUnit:4,tabSize:4,
+  indentWithTabs:false,lineWrapping:false,
+  extraKeys:{'Ctrl-S':triggerFull,'Cmd-S':triggerFull}
+});
+editor.setValue(STARTER);
+const cmWrap=editor.getWrapperElement();
+cmWrap.style.flex='1';cmWrap.style.overflow='hidden';
+cmWrap.style.display='flex';cmWrap.style.flexDirection='column';
+const cmScroll=cmWrap.querySelector('.CodeMirror-scroll');
+if(cmScroll)cmScroll.style.flex='1';
+
+editor.on('change',()=>{
+  clearTimeout(debounceTimer);
+  setLiveDot('pending');setStatus('...','live');
+  if(hasAssembly)document.getElementById('staleNotice').classList.add('visible');
+  debounceTimer=setTimeout(triggerLive,DEBOUNCE_MS);
+});
+
+editor.on('cursorActivity',()=>{
+  const line=editor.getCursor().line;
+  if(line!==activeLine){
+    activeLine=line;
+    applyHighlights(line);
+    updateAIContextBar(line);
+    updateAskBtn();
+  }
+});
+
+// ── Update AI context bar ──────────────────────────────────────────────────
+// Shows the actual C# text of the line the cursor is on so you know
+// what the AI will be explaining before you click the button.
+function updateAIContextBar(line) {
+  const el = document.getElementById('aiContextLine');
+  if (line < 0) {
+    el.textContent = '— move cursor to a C# line first —';
+    el.classList.add('none');
+    return;
+  }
+  const lineText = editor.getLine(line)?.trim() || '';
+  if (!lineText) {
+    el.textContent = `line ${line + 1} — (blank)`;
+    el.classList.add('none');
+  } else {
+    el.textContent = `line ${line + 1}:  ${lineText}`;
+    el.classList.remove('none');
+  }
+}
+
+// ── AI Explain ─────────────────────────────────────────────────────────────
+// Gathers context from ALL four pipeline layers for the highlighted line,
+// then streams a full vertical-slice explanation from the Anthropic API.
+async function askAI() {
+  const key = keyInput.value.trim();
+  if (!key || activeLine < 0) return;
+
+  if (aiAbortCtrl) aiAbortCtrl.abort();
+  aiAbortCtrl = new AbortController();
+
+  const btn     = document.getElementById('askBtn');
+  const spinner = document.getElementById('aiSpinner');
+  const resp    = document.getElementById('aiResponse');
+
+  btn.disabled = true;
+  spinner.style.display = 'inline-block';
+  resp.innerHTML = '<span class="ai-cursor"></span>';
+  switchTab('ai');
+
+  // ── Gather context from every panel ───────────────────────────────────
+  const fullSource = editor.getValue();
+  const targetLine = editor.getLine(activeLine)?.trim() || '';
+  const lineNum    = activeLine + 1;
+
+  // Helper: extract visible text lines from a panel by output line indices
+  function getPanelLines(panelId, map) {
+    return map
+      .filter(e => e.sourceLine === activeLine)
+      .map(e => document.getElementById(panelId)
+                  ?.querySelectorAll('.out-line')[e.outputLine]
+                  ?.textContent?.trim() || '')
+      .filter(Boolean);
+  }
+
+  // AST nodes for this line — from Roslyn syntax tree walk
+  const astLines = getPanelLines('panel-ast', astMap);
+  const astContext = astLines.length > 0
+    ? astLines.join('\n')
+    : '(no AST nodes map directly to this line)';
+
+  // IL instructions for this line — from PDB sequence points
+  const ilLines = getPanelLines('panel-ilDebug', ilDebugMap);
+  const ilContext = ilLines.length > 0
+    ? ilLines.join('\n')
+    : '(no IL sequence points for this line — may be compiler-generated)';
+
+  // Native assembly — only available after Ctrl+S full compile.
+  // We scan the assembly panel for lines near any address labels that
+  // appear within the IL offset range for this source line.
+  // Since we don't yet have a full asm sourcemap, we include a window
+  // of assembly around the relevant method as best-effort context.
+  const asmPanel  = document.getElementById('panel-assembly');
+  const asmDivs   = asmPanel?.querySelectorAll('.out-line');
+  let   asmContext = '';
+  if (asmDivs && asmDivs.length > 0) {
+    // Pull all assembly text — the AI will correlate it with the IL offsets
+    const allAsm = Array.from(asmDivs).map(d => d.textContent).join('\n');
+    // Only include if it's real assembly (not the placeholder message)
+    asmContext = allAsm.includes('push') || allAsm.includes('mov')
+      ? allAsm.slice(0, 6000)   // cap at 6k chars to stay within token budget
+      : '';
+  }
+
+  const hasAsm = asmContext.length > 0;
+
+  const prompt = `You are an expert in C#, .NET IL (CIL), JIT compilation, and x86-64 assembly.
+
+A developer is learning how C# compiles all the way down to machine code using a tool that shows all pipeline stages side by side. They have placed their cursor on a specific C# line and want a full vertical-slice explanation — from C# down through the AST, IL, and assembly.
+
+## Full C# Source
+\`\`\`csharp
+${fullSource}
+\`\`\`
+
+## Selected Line (line ${lineNum})
+\`\`\`csharp
+${targetLine}
+\`\`\`
+
+## AST Nodes for This Line (from Roslyn syntax tree)
+\`\`\`
+${astContext}
+\`\`\`
+
+## IL Instructions for This Line (from PDB sequence points — real compiled output)
+\`\`\`
+${ilContext}
+\`\`\`
+${hasAsm ? `
+## Native Assembly (full method — ReadyToRun AOT compiled)
+\`\`\`asm
+${asmContext}
+\`\`\`
+` : ''}
+
+Please walk through all four layers in order. For each layer explain what is actually happening for THIS specific line:
+
+**① C# — What it means**
+One sentence. Plain English. What operation is the developer expressing?
+
+**② AST — What Roslyn sees**
+Explain the AST node types shown above. What does the tree structure tell us about how the compiler parsed this line? Why does the tree look this way?
+
+**③ IL — What the CLR executes**
+Walk through each IL instruction above using the stack machine model. For each instruction: what gets pushed or popped, what state changes, and why the compiler emitted it this way. Note anything interesting — redundant stores for debug mode, boxing operations, virtual dispatch, etc.
+
+**④ Assembly — What the CPU actually runs**
+${hasAsm
+  ? 'Using the actual assembly output provided above, identify which instructions correspond to this source line by correlating IL offsets. Show and explain those instructions. Highlight any JIT optimization decisions visible in the output.'
+  : 'The user has not yet done a full compile (Ctrl+S) so no real assembly is available. Estimate what x86-64 assembly the JIT would likely produce for this line in release mode. Format it as an asm block with inline comments. Then explain 1-2 JIT decisions: register choices, memory layout, optimizations.'
+}
+
+Keep the tone educational and concrete. The developer knows C# well but is learning the layers below it. Always refer to the actual variable names, types, and operations from their specific code — never use generic placeholder examples.`;
+
+  // ── Stream the response ─────────────────────────────────────────────────
+
+  // ── Stream the response ─────────────────────────────────────────────────
+  // We use the Anthropic streaming API so the response appears word by word
+  // rather than waiting for the full completion. This makes it feel responsive
+  // and lets the user start reading while the rest generates.
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1500,
+        stream: true,
+        messages: [{ role: 'user', content: prompt }]
+      }),
+      signal: aiAbortCtrl.signal
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      resp.innerHTML = `<span style="color:var(--accent4)">API error ${res.status}: ${err?.error?.message || 'unknown error'}\n\nCheck your API key is valid and has credits.</span>`;
+      return;
+    }
+
+    // ── Parse SSE stream ─────────────────────────────────────────────────
+    // Anthropic's streaming API sends Server-Sent Events.
+    // Each event is "data: {...json...}\n\n".
+    // We read the stream chunk by chunk and extract delta text.
+    const reader  = res.body.getReader();
+    const decoder = new TextDecoder();
+    let   fullText = '';
+    let   buffer   = '';
+
+    resp.innerHTML = '';  // clear placeholder
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';   // keep incomplete last line in buffer
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const data = line.slice(6).trim();
+        if (data === '[DONE]') break;
+
+        try {
+          const event = JSON.parse(data);
+          // content_block_delta carries the actual text tokens
+          if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta') {
+            fullText += event.delta.text;
+            // Re-render the accumulated text with syntax coloring
+            resp.innerHTML = colorAIResponse(fullText) + '<span class="ai-cursor"></span>';
+            // Auto-scroll to bottom as content streams in
+            resp.scrollTop = resp.scrollHeight;
+          }
+        } catch { /* skip malformed events */ }
+      }
+    }
+
+    // Final render without cursor
+    resp.innerHTML = colorAIResponse(fullText);
+
+  } catch (err) {
+    if (err.name === 'AbortError') return;  // user cancelled, not an error
+    resp.innerHTML = `<span style="color:var(--accent4)">Request failed: ${err.message}</span>`;
+  } finally {
+    btn.disabled = false;
+    spinner.style.display = 'none';
+    updateAskBtn();
+  }
+}
+
+// ── Color the AI response ──────────────────────────────────────────────────
+// The AI returns markdown-ish text. We do a lightweight render:
+//   **bold headers** → colored section headers
+//   ```asm ... ``` → assembly code blocks with syntax coloring
+//   `inline code` → colored inline code
+// This isn't a full markdown renderer — just enough to make it readable.
+function colorAIResponse(text) {
+  return esc(text)
+    // Fenced code blocks — assembly gets syntax coloring
+    .replace(/```asm\n([\s\S]*?)```/g, (_, code) =>
+      `<div style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:10px 14px;margin:8px 0;white-space:pre">${colorAsmBlock(code)}</div>`)
+    // Other fenced code blocks
+    .replace(/```[\w]*\n([\s\S]*?)```/g, (_, code) =>
+      `<div style="background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:10px 14px;margin:8px 0;white-space:pre;color:var(--accent3)">${code}</div>`)
+    // Bold headers like **What this does**
+    .replace(/\*\*(.*?)\*\*/g,
+      '<span class="ai-section">$1</span>')
+    // Inline code like `mov eax, ebx`
+    .replace(/`([^`]+)`/g,
+      '<span class="ai-code">$1</span>')
+    // Numbered list items — add a little indent
+    .replace(/^(\d+\.\s)/gm, '<span style="color:var(--accent6)">$1</span>');
+}
+
+function colorAsmBlock(code) {
+  return code.split('\n').map(line => {
+    if (/^\s*;/.test(line)) return `<span class="ai-comment">${line}</span>`;
+    return line.replace(/^(\s*)(\w+)(\s)/,
+      (_, i, op, a) => `${i}<span class="asm-opcode">${op}</span>${a}`)
+      .replace(/\b(rax|rbx|rcx|rdx|rsi|rdi|rsp|rbp|r\d+|eax|ebx|ecx|edx|esp|ebp)\b/g,
+        '<span class="asm-register">$1</span>');
+  }).join('\n');
+}
+
+// ── Highlight logic ────────────────────────────────────────────────────────
+function applyHighlights(cursorLine) {
+  const ind=document.getElementById('hlIndicator');
+  document.querySelectorAll('.out-line.hl').forEach(el=>el.classList.remove('hl'));
+  if(cursorLine<0){ind.classList.remove('active');return;}
+  const astM=astMap.filter(e=>e.sourceLine===cursorLine);
+  const ilM=ilDebugMap.filter(e=>e.sourceLine===cursorLine);
+  if(astM.length)  highlightLines('panel-ast',      astM.map(e=>e.outputLine));
+  if(ilM.length){  highlightLines('panel-ilDebug',  ilM.map(e=>e.outputLine));
+                   highlightLines('panel-annotated', ilM.map(e=>e.outputLine));}
+  ind.classList.toggle('active',astM.length>0||ilM.length>0);
+  const tab=document.querySelector('.tab.active')?.dataset.tab;
+  if(tab==='ast'&&astM.length)       scrollToLine('panel-ast',    astM[0].outputLine);
+  if((tab==='ilDebug'||tab==='annotated')&&ilM.length)
+    scrollToLine(`panel-${tab}`,ilM[0].outputLine);
+}
+function highlightLines(panelId,lines){
+  const divs=document.getElementById(panelId).querySelectorAll('.out-line');
+  lines.forEach(n=>{if(divs[n])divs[n].classList.add('hl');});
+}
+function scrollToLine(panelId,lineNum){
+  const divs=document.getElementById(panelId).querySelectorAll('.out-line');
+  if(divs[lineNum])divs[lineNum].scrollIntoView({block:'center',behavior:'smooth'});
+}
+
+// ── Live / Full compile ────────────────────────────────────────────────────
+async function triggerLive(){
+  try{
+    const res=await fetch(API_LIVE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:editor.getValue()})});
+    if(!res.ok)throw new Error(res.status);
+    const d=await res.json();
+    astMap=d.astMap||[];ilDebugMap=d.ilDebugMap||[];
+    renderErrors(d.errors);
+    renderLines('panel-ast',colorAST,d.ast||'');
+    renderLines('panel-ilDebug',colorIL,d.ilDebug||'');
+    renderLines('panel-ilRelease',colorIL,d.ilRelease||'');
+    renderLines('panel-annotated',colorAnnotated,d.annotatedIl||'');
+    applyHighlights(activeLine);
+    const e=d.errors&&d.errors.length>0;
+    setLiveDot(e?'error':'ok');setStatus(e?`${d.errors.length} error(s)`:'Live',e?'error':'ok');
+  }catch{setLiveDot('error');setStatus('API unreachable','error');}
+}
+async function triggerFull(){
+  const btn=document.getElementById('compileBtn'),gpio=document.getElementById('gpioDot');
+  btn.classList.add('loading');gpio.classList.add('active');
+  setStatus('Full compile + assembly...','live');switchTab('assembly');
+  try{
+    const res=await fetch(API_FULL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source:editor.getValue()})});
+    if(!res.ok)throw new Error(res.status);
+    const d=await res.json();
+    astMap=d.astMap||[];ilDebugMap=d.ilDebugMap||[];
+    renderErrors(d.errors);
+    renderLines('panel-ast',colorAST,d.ast||'');
+    renderLines('panel-ilDebug',colorIL,d.ilDebug||'');
+    renderLines('panel-ilRelease',colorIL,d.ilRelease||'');
+    renderLines('panel-annotated',colorAnnotated,d.annotatedIl||'');
+    renderAssembly(d.assembly||'');
+    applyHighlights(activeLine);
+    hasAssembly=true;
+    document.getElementById('staleNotice').classList.remove('visible');
+    const e=d.errors&&d.errors.length>0;
+    setLiveDot(e?'error':'ok');setStatus(e?`${d.errors.length} error(s)`:'Compiled',e?'error':'ok');
+  }catch{setStatus('Compile error — is the API running?','error');}
+  finally{btn.classList.remove('loading');gpio.classList.remove('active');}
+}
+
+// ── Tab switching ──────────────────────────────────────────────────────────
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id===`panel-${name}`));
+  applyHighlights(activeLine);
+}
+
+// ── Renderers ──────────────────────────────────────────────────────────────
+function renderLines(panelId,colorFn,text){
+  const p=document.getElementById(panelId);
+  if(!text.trim()){p.innerHTML='<span class="empty">No output.</span>';return;}
+  const f=document.createDocumentFragment();
+  text.split('\n').forEach((line,i)=>{
+    const d=document.createElement('div');
+    d.className='out-line';d.dataset.line=i;
+    d.innerHTML=colorFn(line);
+    f.appendChild(d);
+  });
+  p.innerHTML='';p.appendChild(f);
+}
+function renderAssembly(text){
+  const p=document.getElementById('panel-assembly'),empty=document.getElementById('asmEmpty'),stale=document.getElementById('staleNotice');
+  if(!text.trim()){empty.style.display='inline';return;}
+  empty.style.display='none';p.innerHTML='';p.appendChild(stale);
+  const f=document.createDocumentFragment();
+  text.split('\n').forEach((line,i)=>{
+    const d=document.createElement('div');
+    d.className='out-line';d.dataset.line=i;
+    d.innerHTML=colorASM(line);
+    f.appendChild(d);
+  });
+  p.appendChild(f);
+}
+function colorAST(line){
+  if(/^\s*\[/.test(line))return line.replace(/(\[.*?\])/,'<span class="ast-node">$1</span>');
+  if(/^\s*"/.test(line))return line.replace(/(".*?")/,'<span class="ast-value">$1</span>').replace(/(\(.*?\))/,'<span class="ast-token">$1</span>');
+  return esc(line);
+}
+function colorIL(line){
+  if(/^\s*\/\//.test(line))return`<span class="il-comment">${esc(line)}</span>`;
+  if(/^\s*\.(method|class|assembly|module|field|property|event|custom|maxstack|locals|entrypoint)/.test(line))return`<span class="il-directive">${esc(line)}</span>`;
+  if(/^\s*IL_[0-9a-f]+:/.test(line))return`<span class="il-label">${esc(line)}</span>`;
+  return line.replace(/^(\s+)([\w.]+)(\s|$)/,(_,i,op,a)=>`${i}<span class="il-opcode">${esc(op)}</span>${a}`);
+}
+function colorAnnotated(line){return colorIL(line).replace(/(\/\/[^\/].*)$/,'<span class="ann-comment">$1</span>');}
+function colorASM(line){
+  if(/^\s*\/\//.test(line))return`<span class="asm-comment">${esc(line)}</span>`;
+  if(/^[0-9a-f]+ </.test(line))return`<span class="asm-label">${esc(line)}</span>`;
+  return line.replace(/^(\s+)(\w+)(\s)/,(_,i,op,a)=>`${i}<span class="asm-opcode">${esc(op)}</span>${a}`)
+    .replace(/\b(rax|rbx|rcx|rdx|rsi|rdi|rsp|rbp|r\d+|eax|ebx|ecx|edx|esp|ebp)\b/g,'<span class="asm-register">$1</span>');
+}
+function renderErrors(errors){
+  document.getElementById('errorBanner')?.remove();
+  if(!errors||!errors.length)return;
+  const b=document.createElement('div');
+  b.className='error-banner';b.id='errorBanner';
+  b.textContent=errors.map(e=>`⚠ ${e}`).join('\n');
+  document.getElementById('editorPane').appendChild(b);
+}
+function setStatus(msg,type){const el=document.getElementById('statusMsg');el.textContent=msg;el.className=type||'';}
+function setLiveDot(state){document.getElementById('liveDot').className='live-dot '+(state||'');}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+// GPIO hook — uncomment when Pi is wired
+// const ws=new WebSocket('ws://raspberrypi.local:5051/gpio');
+// ws.onmessage=e=>{if(e.data==='SWITCH_TOGGLE')triggerFull();};
+
+setTimeout(triggerLive,400);
+</script>
+</body>
+</html>
