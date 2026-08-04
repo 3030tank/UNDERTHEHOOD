@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>C# Pipeline Explorer</title>
+<title>Pipeline Explorer</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
@@ -170,7 +170,7 @@
 <body>
 
 <header>
-  <h1>C# <span>Pipeline</span> Explorer</h1>
+  <h1><span>Pipeline</span> Explorer</h1>
   <div class="sep"></div>
   <div class="live-dot" id="liveDot"></div>
   <span id="statusMsg">Ready</span>
@@ -241,8 +241,9 @@
 </div>
 
 <script>
-const API_LIVE='http://localhost:5050/pipeline/live';
-const API_FULL='http://localhost:5050/pipeline/full';
+const API_LIVE = '/pipeline/live';
+const API_FULL = '/pipeline/full';
+
 const DEBOUNCE_MS=700;
 
 let debounceTimer=null, hasAssembly=false;

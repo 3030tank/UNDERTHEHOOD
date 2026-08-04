@@ -40,6 +40,7 @@ C:\Users\3030t\source\repos\UnderTheHood\obj\Debug\net8.0\CSharpPipeline.Assembl
 C:\Users\3030t\source\repos\UnderTheHood\obj\Debug\net8.0\CSharpPipeline.AssemblyInfo.cs
 C:\Users\3030t\source\repos\UnderTheHood\obj\Debug\net8.0\CSharpPipeline.csproj.CoreCompileInputs.cache
 C:\Users\3030t\source\repos\UnderTheHood\obj\Debug\net8.0\CSharpPipeline.MvcApplicationPartsAssemblyInfo.cache
+C:\Users\3030t\source\repos\UnderTheHood\obj\Debug\net8.0\CSharpPipeline.sourcelink.json
 C:\Users\3030t\source\repos\UnderTheHood\obj\Debug\net8.0\rjimswa.dswa.cache.json
 C:\Users\3030t\source\repos\UnderTheHood\obj\Debug\net8.0\rjsmrazor.dswa.cache.json
 C:\Users\3030t\source\repos\UnderTheHood\obj\Debug\net8.0\rjsmcshtml.dswa.cache.json

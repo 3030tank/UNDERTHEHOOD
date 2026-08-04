@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("CSharpPipeline")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+43842c545c857ab8af28a64c8e3d23290bf99871")]
 [assembly: System.Reflection.AssemblyProductAttribute("CSharpPipeline")]
 [assembly: System.Reflection.AssemblyTitleAttribute("CSharpPipeline")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
